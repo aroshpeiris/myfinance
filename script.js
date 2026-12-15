@@ -1,4 +1,4 @@
-const APP_VERSION = '13';
+const APP_VERSION = '15';
 /* =====================================================================
  * MULTI-PROFILE DATA ARCHITECTURE & PERSISTENCE
  * ===================================================================== */
@@ -1112,6 +1112,7 @@ function openAddDrawer(initialType = 'Expense') {
     const cur = getCurrency();
     document.getElementById('tx-amount-label').textContent = `Amount (${cur})`;
     document.getElementById('tx-fee-label').textContent = `Bank / Transfer Fee (${cur}, Optional)`;
+    document.getElementById('tx-xfee-label').textContent = `Bank / transfer fee (${cur}, Optional)`;
 
     const accOptions = profile.accounts.map(a => `<option value="${a.id}">${escHtml(a.name)} (${formatMoney(getAccountBalance(profile, a.id), 0)})</option>`).join('');
     document.getElementById('tx-account').innerHTML = accOptions;
@@ -1125,6 +1126,8 @@ function openAddDrawer(initialType = 'Expense') {
     document.getElementById('tx-date').value = now.toISOString().slice(0, 16);
     document.getElementById('tx-amount').value = '';
     document.getElementById('tx-fee').value = '0';
+    document.getElementById('tx-xfee').value = '0';
+    document.getElementById('tx-xfee-note').classList.add('hidden');
     document.getElementById('tx-note').value = '';
     hideNoteSuggestions();
 
@@ -1150,7 +1153,8 @@ function editTx(txId) {
     const sb = document.getElementById('tx-submit-btn'); if (sb) sb.textContent = 'Update Transaction';
     document.getElementById('tx-account').value = tx.accountId;
     document.getElementById('tx-category').value = tx.categoryId;
-    document.getElementById('tx-amount').value = tx.amount;
+    document.getElementById('tx-amount').value = formatAmountString(String(tx.amount));
+    document.getElementById('tx-expense-fee-section').classList.add('hidden');
     document.getElementById('tx-date').value = normalizeDate(tx.date) || tx.date;
     document.getElementById('tx-note').value = tx.note || '';
 }
@@ -1178,6 +1182,7 @@ function setDrawerType(type) {
     const catWrap = document.getElementById('tx-category-wrap');
     const accLabel = document.getElementById('tx-account-label');
 
+    document.getElementById('tx-expense-fee-section').classList.toggle('hidden', type !== 'Expense');
     if (type === 'Transfer') {
         transferSec.classList.remove('hidden');
         catWrap.classList.add('hidden');
@@ -1206,7 +1211,7 @@ function updateTransferPreview() {
     const profile = getActiveProfile();
     const fromId = document.getElementById('tx-account').value;
     const toId = document.getElementById('tx-to-account').value;
-    const amount = Math.max(0, parseFloat(document.getElementById('tx-amount').value) || 0);
+    const amount = Math.max(0, parseAmount(document.getElementById('tx-amount').value) || 0);
     const fee = Math.max(0, parseFloat(document.getElementById('tx-fee').value) || 0);
 
     document.getElementById('prev-from').textContent = getAccountNameById(profile, fromId);
@@ -1222,7 +1227,7 @@ function updateTransferPreview() {
 function handleSaveTransaction(e) {
     e.preventDefault();
     const profile = getActiveProfile();
-    const amount = Math.round(parseFloat(document.getElementById('tx-amount').value) * 100) / 100;
+    const amount = Math.round(parseAmount(document.getElementById('tx-amount').value) * 100) / 100;
     const accountId = document.getElementById('tx-account').value;
     const date = document.getElementById('tx-date').value;
     const note = document.getElementById('tx-note').value.trim();
@@ -1284,8 +1289,11 @@ function handleSaveTransaction(e) {
             return;
         }
     }
+    const ts = Date.now();
+    const xfee = drawerType === 'Expense'
+        ? Math.max(0, Math.round((parseFloat(document.getElementById('tx-xfee').value) || 0) * 100) / 100) : 0;
     profile.transactions.push({
-        id: `tx-${Date.now()}`,
+        id: xfee > 0 ? `tx-${ts}-main` : `tx-${ts}`,
         date,
         type: drawerType,
         accountId,
@@ -1293,15 +1301,22 @@ function handleSaveTransaction(e) {
         amount,
         note
     });
+    if (xfee > 0) {
+        const feeCat = ensureBankFeeCategory(profile);
+        profile.transactions.push({
+            id: `tx-${ts}-fee`, date, type: 'Expense', accountId, categoryId: feeCat.id, amount: xfee,
+            note: `Bank fee${note ? ': ' + note : ''}`
+        });
+    }
 
     saveRootState();
     closeAddDrawer();
     renderAll();
-    showToast(`${drawerType} saved!`);
+    showToast(xfee > 0 ? `Expense saved + ${formatMoney(xfee, 0)} Bank Fee logged!` : `${drawerType} saved!`);
 }
 
 function confirmDeleteTx(txId) {
-    openModal('Delete Transaction?', 'This permanently removes the entry (for a transfer, both sides and any fee) and recalculates balances.', [
+    openModal('Delete Transaction?', 'This permanently removes the entry (for a transfer or an expense with a fee, every linked part) and recalculates balances.', [
         { label: 'Cancel', style: 'bg-canvas border border-borderDark text-zinc-200', onClick: closeModal },
         {
             label: 'Delete',
@@ -1309,7 +1324,7 @@ function confirmDeleteTx(txId) {
             onClick: () => {
                 const p = getActiveProfile();
                 rootState.deletedTxIds = [...(rootState.deletedTxIds || []), txId];
-                const m = /^(tx-\d+)-(out|in|fee)$/.exec(txId);
+                const m = /^(tx-\d+)-(out|in|fee|main)$/.exec(txId);
                 const gone = m ? p.transactions.filter(t => t.id.startsWith(m[1] + '-')).map(t => t.id) : [txId];
                 rootState.deletedTxIds = [...new Set([...(rootState.deletedTxIds || []), ...gone])];
                 p.transactions = p.transactions.filter(t => !gone.includes(t.id));
@@ -2205,11 +2220,148 @@ document.addEventListener('keydown', ev => {
     const d = document.getElementById('add-drawer'); if (d && !d.classList.contains('hidden')) closeAddDrawer();
 });
 
+
+/* =====================================================================
+ * PUSH NOTIFICATIONS (OneSignal): real notifications that arrive even when the app is closed.
+ * The App ID is public by design. The secret REST key lives only in your Apps Script properties.
+ * ===================================================================== */
+const PUSH_APP_ID = 'PASTE_ONESIGNAL_APP_ID_HERE';
+let pushSdk = null;
+function pushConfigured() { return !!PUSH_APP_ID && PUSH_APP_ID.indexOf('PASTE') !== 0; }
+
+function loadPushSdk() {
+    if (pushSdk) return pushSdk;
+    pushSdk = new Promise((resolve, reject) => {
+        window.OneSignalDeferred = window.OneSignalDeferred || [];
+        const base = location.pathname.replace(/[^/]*$/, '');          // e.g. /myfinance/
+        window.OneSignalDeferred.push(async OneSignal => {
+            try {
+                await OneSignal.init({
+                    appId: PUSH_APP_ID,
+                    serviceWorkerPath: base.slice(1) + 'push/onesignal/OneSignalSDKWorker.js',
+                    serviceWorkerParam: { scope: base + 'push/onesignal/' }
+                });
+                resolve(OneSignal);
+            } catch (e) { pushSdk = null; reject(e); }
+        });
+        const s = document.createElement('script');
+        s.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+        s.defer = true;
+        s.onerror = () => { pushSdk = null; reject(new Error('offline')); };
+        document.head.appendChild(s);
+    });
+    return pushSdk;
+}
+
+function pushIsOn() {
+    return localStorage.getItem('mf-push') === '1' && 'Notification' in window && Notification.permission === 'granted';
+}
+
+function renderPushStatus() {
+    const btn = document.getElementById('push-toggle'), st = document.getElementById('push-status');
+    if (!btn || !st) return;
+    btn.textContent = pushIsOn() ? 'Turn off' : 'Turn on';
+    if (!pushConfigured()) st.textContent = 'Not set up yet. Add your OneSignal App ID in script.js (see the setup guide).';
+    else if (!('Notification' in window) || !('serviceWorker' in navigator)) st.textContent = 'Not supported here. On iPhone, add the app to your Home Screen first (iOS 16.4 or newer).';
+    else if (Notification.permission === 'denied') st.textContent = 'Blocked. Allow notifications for this app in your phone settings, then try again.';
+    else st.textContent = pushIsOn() ? 'On. You will get reminders even when the app is closed.' : 'Off.';
+}
+
+async function togglePush() {
+    if (pushIsOn()) {
+        try { const OS = await loadPushSdk(); await OS.User.PushSubscription.optOut(); } catch (e) {}
+        localStorage.removeItem('mf-push'); renderPushStatus(); showToast('Push notifications are off.');
+        return;
+    }
+    if (!pushConfigured()) return showToast('Push is not set up yet. Add the OneSignal App ID in script.js.');
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) return showToast('Add the app to your Home Screen first, then try again.');
+    try {
+        const OS = await loadPushSdk();
+        await OS.Notifications.requestPermission();
+        if (Notification.permission === 'granted') {
+            await OS.User.PushSubscription.optIn();
+            localStorage.setItem('mf-push', '1');
+            showToast('Push notifications are on.');
+        } else showToast('Permission was not allowed.');
+    } catch (e) { showToast('Could not turn on push. Check your internet and try again.'); }
+    renderPushStatus();
+}
+
+
+/* =====================================================================
+ * AMOUNT FIELD: live 000,000,000 formatting, keypad "Done", keyboard-safe drawer, expense fee
+ * ===================================================================== */
+function parseAmount(v) { return parseFloat(String(v || '').replace(/,/g, '')); }
+
+function formatAmountString(raw) {
+    let t = String(raw).replace(/[^0-9.]/g, '');
+    const dot = t.indexOf('.');
+    let int = dot < 0 ? t : t.slice(0, dot);
+    let dec = dot < 0 ? null : t.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+    int = int.replace(/^0+(?=\d)/, '').slice(0, 9);                 // up to 999,999,999
+    int = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return dec === null ? int : (int || '0') + '.' + dec;
+}
+
+function formatAmountInput(el) {
+    const caret = el.selectionStart ?? el.value.length;
+    const sig = el.value.slice(0, caret).replace(/[^0-9.]/g, '').length;   // digits/dot before the caret
+    el.value = formatAmountString(el.value);
+    let pos = 0, seen = 0;
+    while (pos < el.value.length && seen < sig) { if (/[0-9.]/.test(el.value[pos])) seen++; pos++; }
+    try { el.setSelectionRange(pos, pos); } catch (e) {}
+}
+
+function amountFocus(on) {
+    const done = document.getElementById('amount-done');
+    if (done) done.classList.toggle('hidden', !on);
+}
+
+function setExpenseFee(val, isReset) {
+    const el = document.getElementById('tx-xfee');
+    el.value = isReset ? '0' : ((parseFloat(el.value) || 0) + val);
+    updateExpenseFeePreview();
+}
+
+function updateExpenseFeePreview() {
+    const note = document.getElementById('tx-xfee-note');
+    if (!note) return;
+    const fee = Math.max(0, parseFloat(document.getElementById('tx-xfee').value) || 0);
+    const amt = Math.max(0, parseAmount(document.getElementById('tx-amount').value) || 0);
+    if (drawerType === 'Expense' && fee > 0) {
+        note.textContent = `Total taken from the account: ${formatMoney(amt + fee, 2)} (fee ${formatMoney(fee, 2)} goes to Bank Fees)`;
+        note.classList.remove('hidden');
+    } else note.classList.add('hidden');
+}
+
+// Keep the drawer inside the visible area when the phone keyboard opens, and let a tap outside a field close it.
+(function () {
+    const vv = window.visualViewport;
+    function fit() {
+        const d = document.getElementById('add-drawer'), p = document.getElementById('add-drawer-panel');
+        if (!d || !p || d.classList.contains('hidden') || !vv) return;
+        d.style.top = vv.offsetTop + 'px'; d.style.bottom = 'auto'; d.style.height = vv.height + 'px';
+        p.style.maxHeight = Math.max(240, vv.height - 12) + 'px';
+    }
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    document.addEventListener('focusin', ev => {
+        if (!ev.target.closest || !ev.target.closest('#add-drawer-panel')) return;
+        setTimeout(() => { fit(); ev.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 300);
+    });
+    document.addEventListener('click', ev => {
+        const p = ev.target.closest && ev.target.closest('#add-drawer-panel');
+        const a = document.activeElement;
+        if (p && a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && !ev.target.closest('input,select,textarea,button,label,#note-suggest')) a.blur();
+    });
+})();
+
 // Boot App — runs as soon as the page is parsed (does not wait for fonts/images)
 (function bootApp() {
     renderAll();
     hideSplash();
     renderReminderSettings(); checkReminders();
+    renderPushStatus();
+    if (localStorage.getItem('mf-push') === '1' && pushConfigured()) loadPushSdk().catch(() => {});
     const u = document.getElementById('sync-url-input');
     if (u) u.value = getSyncUrl();
     setTimeout(() => syncNow(false), 1200);   // pull from the Sheet after the screen is already visible
