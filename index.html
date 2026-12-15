@@ -13,10 +13,10 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="MyFinance">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="preload" href="plus-jakarta-sans-latin-wght-normal.woff2?v=13" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="fa-solid-900.woff2?v=13" as="font" type="font/woff2" crossorigin>
-    <meta name="app-version" content="13">
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="preload" href="plus-jakarta-sans-latin-wght-normal.woff2?v=15" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fa-solid-900.woff2?v=15" as="font" type="font/woff2" crossorigin>
+    <meta name="app-version" content="15">
+    <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body class="min-h-screen flex items-center justify-center sm:py-6 sm:px-4">
     <div id="splash" aria-hidden="true"><div class="sp-in"><div class="sp-logo">MF</div><div class="sp-name">MyFinance</div><div class="sp-bar"><i></i></div></div></div>
@@ -539,6 +539,16 @@
                     <p id="rem-status" class="text-[11px] text-mutedText"></p>
                 </div>
 
+                <!-- 5a2. Push notifications -->
+                <div class="bg-surface rounded-3xl p-5 border border-borderDark space-y-3">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                        <i class="fa-regular fa-bell text-limeAccent"></i> Push Notifications
+                    </h3>
+                    <p class="text-[11px] text-mutedText">Real notifications that arrive even when the app is closed: a daily reminder and a note when your month-end report is ready.</p>
+                    <button id="push-toggle" onclick="togglePush()" class="rem-btn">Turn on</button>
+                    <p id="push-status" class="text-[11px] text-mutedText"></p>
+                </div>
+
                 <!-- 5b. Google Sheet Auto-Sync -->
                 <div class="bg-surface rounded-3xl p-5 border border-borderDark space-y-3">
                     <h3 class="text-sm font-bold text-white flex items-center gap-2">
@@ -650,8 +660,8 @@
                 <form id="tx-form" onsubmit="handleSaveTransaction(event)" class="space-y-3.5">
                     <!-- Amount -->
                     <div>
-                        <label id="tx-amount-label" class="block text-[11px] font-semibold text-mutedText mb-1">Amount (LKR)</label>
-                        <input type="number" step="0.01" min="0.01" id="tx-amount" oninput="updateTransferPreview()" placeholder="0.00" required class="w-full bg-canvas border border-borderDark rounded-2xl px-4 py-3 text-xl font-extrabold text-white focus:outline-none focus:border-limeAccent">
+                        <div class="flex items-center justify-between mb-1"><label id="tx-amount-label" class="text-[11px] font-semibold text-mutedText">Amount (LKR)</label><button type="button" id="amount-done" onclick="document.getElementById('tx-amount').blur()" class="hidden text-[11px] font-extrabold text-limeAccent px-2">Done &#10003;</button></div>
+                        <input type="text" inputmode="decimal" pattern="[0-9.,]*" autocomplete="off" id="tx-amount" oninput="formatAmountInput(this);updateTransferPreview();updateExpenseFeePreview()" onfocus="amountFocus(true)" onblur="amountFocus(false)" placeholder="0.00" required class="w-full bg-canvas border border-borderDark rounded-2xl px-4 py-3 text-xl font-extrabold text-white focus:outline-none focus:border-limeAccent">
                     </div>
 
                     <!-- Account / From Account -->
@@ -704,6 +714,18 @@
                     <div id="tx-category-wrap">
                         <label class="block text-[11px] font-semibold text-mutedText mb-1">Category</label>
                         <select id="tx-category" class="w-full bg-canvas border border-borderDark rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-limeAccent"></select>
+                    </div>
+
+                    <!-- Expense-only: optional bank fee -->
+                    <div id="tx-expense-fee-section" class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label id="tx-xfee-label" class="text-[11px] font-semibold text-mutedText">Bank / transfer fee (LKR, Optional)</label>
+                            <button type="button" onclick="setExpenseFee(0, true)" class="text-[10px] font-bold text-mutedText hover:text-white">Reset 0</button>
+                        </div>
+                        <input type="number" inputmode="decimal" step="0.01" min="0" id="tx-xfee" value="0" oninput="updateExpenseFeePreview()" placeholder="0.00" class="w-full bg-canvas border border-borderDark rounded-xl px-3.5 py-2.5 text-sm font-bold text-dangerRed focus:outline-none focus:border-limeAccent">
+                        <div class="flex items-center gap-2"><button type="button" onclick="setExpenseFee(20, false)" class="flex-1 py-1.5 rounded-lg bg-surface border border-borderDark hover:border-limeAccent text-[11px] font-bold text-zinc-200 active:scale-95 transition">+20</button><button type="button" onclick="setExpenseFee(30, false)" class="flex-1 py-1.5 rounded-lg bg-surface border border-borderDark hover:border-limeAccent text-[11px] font-bold text-zinc-200 active:scale-95 transition">+30</button><button type="button" onclick="setExpenseFee(50, false)" class="flex-1 py-1.5 rounded-lg bg-surface border border-borderDark hover:border-limeAccent text-[11px] font-bold text-zinc-200 active:scale-95 transition">+50</button><button type="button" onclick="setExpenseFee(100, false)" class="flex-1 py-1.5 rounded-lg bg-surface border border-borderDark hover:border-limeAccent text-[11px] font-bold text-zinc-200 active:scale-95 transition">+100</button></div>
+                        <p id="tx-xfee-note" class="hidden text-[11px] text-lavenderAccent font-semibold"></p>
+                        <p class="text-[10px] text-mutedText">Sent money to a friend? Add the bank fee here. It is logged separately under Bank Fees.</p>
                     </div>
 
                     <!-- Date & Time -->
@@ -975,7 +997,7 @@
 
     </div>
 
-    <script src="script.js?v=13"></script>
+    <script src="script.js?v=15"></script>
     <script>
     /* Warns if index.html and script.js are from different uploads (e.g. one file forgotten) */
     (function () {
