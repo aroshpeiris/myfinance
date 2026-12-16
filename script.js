@@ -1,4 +1,4 @@
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 /* =====================================================================
  * MULTI-PROFILE DATA ARCHITECTURE & PERSISTENCE
  * ===================================================================== */
@@ -345,11 +345,29 @@ let historySearch = '';
 
 /* Category icon: an emoji, or a small uploaded image stored as a data URL */
 function isImgIcon(v) { return typeof v === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(v); }
-function catIcon(cat) {
-    const v = (cat && cat.emoji) || '📦';
-    return isImgIcon(v) ? `<img class="cat-img" alt="" src="${v}">` : escHtml(v);
+function leadEmoji(name) {
+    const m = /^\s*(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/u.exec(String(name || ''));
+    return m ? m[1] : '';
 }
-function catIconText(cat) { const v = (cat && cat.emoji) || ''; return isImgIcon(v) ? '🖼️' : v; }
+// the icon you chose; if none was chosen (or only the old default box), use an emoji typed in the name
+function effIcon(cat) {
+    const v = (cat && cat.emoji) || '';
+    if (isImgIcon(v)) return v;
+    const lead = leadEmoji(cat && cat.name);
+    return (lead && (!v || v === '📦')) ? lead : v;
+}
+function catLabel(cat) {
+    const n = String((cat && cat.name) || '');
+    const lead = leadEmoji(n), v = (cat && cat.emoji) || '';
+    return (lead && (!v || v === '📦')) ? (n.replace(/^\s*\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*\s*/u, '') || n) : n;
+}
+function catIcon(cat) {
+    const v = effIcon(cat);
+    if (isImgIcon(v)) return `<img class="cat-img" alt="" src="${v}">`;
+    if (!v) return `<span class="cat-initial">${escHtml((catLabel(cat).trim().charAt(0) || '?').toUpperCase())}</span>`;
+    return escHtml(v);
+}
+function catIconText(cat) { const v = effIcon(cat); return isImgIcon(v) ? '🖼️' : v; }
 
 function escHtml(v) {
     return String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -481,11 +499,11 @@ function renderHistory(profile) {
         const amtColor = isPos ? 'text-limeAccent' : (cat.isBankFee ? 'text-dangerRed' : 'text-white');
         const when = historyDay ? (tx.date || '').slice(11, 16) : formatShortDate(tx.date);
         return `
-            <div class="bg-surface rounded-2xl p-3.5 border border-borderDark flex items-center justify-between gap-2">
+            <div data-txid="${escHtml(tx.id)}" class="tx-row bg-surface rounded-2xl p-3.5 border border-borderDark flex items-center justify-between gap-2">
                 <div class="flex items-center gap-3 min-w-0">
                     <div class="w-10 h-10 rounded-xl bg-canvas border border-borderDark flex items-center justify-center text-base shrink-0">${catIcon(cat)}</div>
                     <div class="min-w-0">
-                        <p class="text-xs font-bold text-white truncate">${escHtml(cat.name)}</p>
+                        <p class="text-xs font-bold text-white truncate">${escHtml(catLabel(cat))}</p>
                         <p class="text-[11px] text-mutedText truncate">${escHtml(accName)} • ${escHtml(when)}${tx.note ? ' • ' + escHtml(tx.note) : ''}</p>
                     </div>
                 </div>
@@ -635,14 +653,14 @@ function renderHome(profile) {
         const amtColor = isPos ? 'text-emerald-600' : (cat.isBankFee ? 'text-rose-600' : 'text-[#111827]');
 
         return `
-            <div class="flex items-center justify-between py-2 border-b border-gray-100 last:border-0 gap-2">
+            <div data-txid="${escHtml(tx.id)}" class="tx-row flex items-center justify-between py-2 border-b border-gray-100 last:border-0 gap-2">
                 <div class="flex items-center gap-3 min-w-0">
                     <div class="w-10 h-10 rounded-2xl bg-gray-100 flex items-center justify-center text-base shrink-0">
                         ${catIcon(cat)}
                     </div>
                     <div class="min-w-0">
                         <div class="flex items-center gap-1.5">
-                            <p class="text-xs font-extrabold text-[#111827] truncate">${escHtml(cat.name)}</p>
+                            <p class="text-xs font-extrabold text-[#111827] truncate">${escHtml(catLabel(cat))}</p>
                             ${cat.isPassive ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[9px] font-bold">Passive</span>' : ''}
                             ${cat.isBankFee ? '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">Fee</span>' : ''}
                         </div>
@@ -802,14 +820,14 @@ function renderAnalytics(profile) {
         const amtColor = isPos ? 'text-limeAccent' : (cat.isBankFee ? 'text-dangerRed' : 'text-white');
 
         return `
-            <div class="bg-surface rounded-2xl p-3.5 border border-borderDark flex items-center justify-between gap-2">
+            <div data-txid="${escHtml(tx.id)}" class="tx-row bg-surface rounded-2xl p-3.5 border border-borderDark flex items-center justify-between gap-2">
                 <div class="flex items-center gap-3 min-w-0">
                     <div class="w-10 h-10 rounded-xl bg-canvas border border-borderDark flex items-center justify-center text-base shrink-0">
                         ${catIcon(cat)}
                     </div>
                     <div class="min-w-0">
                         <div class="flex items-center gap-1.5">
-                            <p class="text-xs font-bold text-white truncate">${escHtml(cat.name)}</p>
+                            <p class="text-xs font-bold text-white truncate">${escHtml(catLabel(cat))}</p>
                             ${cat.isPassive ? '<span class="px-1.5 py-0.5 rounded bg-lavenderAccent/20 text-lavenderAccent text-[9px] font-bold">Passive</span>' : ''}
                             ${cat.isBankFee ? '<span class="px-1.5 py-0.5 rounded bg-dangerRed/20 text-dangerRed text-[9px] font-bold">Bank Fee</span>' : ''}
                         </div>
@@ -1553,7 +1571,7 @@ function saveCategoryForm(e) {
     const payload = {
         id: editId || `cat-${Date.now()}`,
         type,
-        emoji: document.getElementById('cat-image').value || document.getElementById('cat-emoji').value.trim() || '📦',
+        emoji: document.getElementById('cat-image').value || document.getElementById('cat-emoji').value.trim() || '',
         name: document.getElementById('cat-name').value.trim(),
         cap: type === 'Expense' ? Math.max(0, Number(document.getElementById('cat-cap').value) || 0) : 0,
         isPassive: type === 'Income' ? document.getElementById('cat-is-passive').checked : false,
@@ -1740,7 +1758,7 @@ function handleCSVImport(e) {
                 const catName = idxCat !== -1 ? (cols[idxCat] || '') : 'Other';
                 let matchedCat = p.categories.find(c => c.name.toLowerCase() === catName.toLowerCase());
                 if (!matchedCat && type !== 'Transfer-In' && type !== 'Transfer-Out') {
-                    matchedCat = { id: `cat-imp-${Date.now()}-${i}`, type: type === 'Income' ? 'Income' : 'Expense', emoji: '📦', name: catName, cap: 0, isPassive: false };
+                    matchedCat = { id: `cat-imp-${Date.now()}-${i}`, type: type === 'Income' ? 'Income' : 'Expense', emoji: '', name: catName, cap: 0, isPassive: false };
                     p.categories.push(matchedCat);
                 }
 
@@ -2353,6 +2371,28 @@ function updateExpenseFeePreview() {
         const a = document.activeElement;
         if (p && a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && !ev.target.closest('input,select,textarea,button,label,#note-suggest')) a.blur();
     });
+})();
+
+
+/* Long-press any transaction row to edit it */
+(function () {
+    let timer = null, sx = 0, sy = 0, fired = false;
+    const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
+    document.addEventListener('pointerdown', ev => {
+        const row = ev.target.closest && ev.target.closest('.tx-row');
+        if (!row || ev.target.closest('button')) return;
+        sx = ev.clientX; sy = ev.clientY; fired = false; clear();
+        timer = setTimeout(() => {
+            timer = null; fired = true;
+            if (navigator.vibrate) navigator.vibrate(20);
+            row.classList.add('tx-row-press'); setTimeout(() => row.classList.remove('tx-row-press'), 300);
+            editTx(row.dataset.txid);
+        }, 500);
+    });
+    document.addEventListener('pointermove', ev => { if (timer && (Math.abs(ev.clientX - sx) > 8 || Math.abs(ev.clientY - sy) > 8)) clear(); });
+    ['pointerup', 'pointercancel', 'scroll'].forEach(t => document.addEventListener(t, clear, true));
+    document.addEventListener('contextmenu', ev => { if (ev.target.closest && ev.target.closest('.tx-row')) ev.preventDefault(); });
+    document.addEventListener('click', ev => { if (fired) { fired = false; ev.preventDefault(); ev.stopPropagation(); } }, true);
 })();
 
 // Boot App — runs as soon as the page is parsed (does not wait for fonts/images)
