@@ -13,10 +13,10 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="MyFinance">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="preload" href="plus-jakarta-sans-latin-wght-normal.woff2?v=16" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="fa-solid-900.woff2?v=16" as="font" type="font/woff2" crossorigin>
-    <meta name="app-version" content="16">
-    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="preload" href="plus-jakarta-sans-latin-wght-normal.woff2?v=17" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fa-solid-900.woff2?v=17" as="font" type="font/woff2" crossorigin>
+    <meta name="app-version" content="17">
+    <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body class="min-h-screen flex items-center justify-center sm:py-6 sm:px-4">
     <div id="splash" aria-hidden="true"><div class="sp-in"><div class="sp-logo">MF</div><div class="sp-name">MyFinance</div><div class="sp-bar"><i></i></div></div></div>
@@ -500,6 +500,7 @@
                         <button onclick="openCategoryModal()" class="px-3 py-1.5 rounded-full bg-canvas border border-borderDark text-lavenderAccent text-[11px] font-bold hover:border-lavenderAccent transition">
                             + Add Category
                         </button>
+                        <button onclick="confirmApplyIconPack()" class="px-3 py-1.5 rounded-full bg-canvas border border-borderDark text-limeAccent text-[11px] font-bold hover:border-limeAccent transition">Icon pack</button>
                     </div>
                     <div class="grid grid-cols-2 gap-1.5 bg-canvas p-1 rounded-xl border border-borderDark">
                         <button onclick="setCustomizeCatTab('Expense')" id="cust-cat-tab-Expense" class="py-1.5 rounded-lg text-xs font-bold transition"></button>
@@ -891,10 +892,15 @@
                             <option value="Income">Income</option>
                         </select>
                     </div>
+                    <div>
+                        <label class="block text-[11px] text-mutedText mb-1">Icon pack</label>
+                        <input type="hidden" id="cat-svg" value="">
+                        <div id="cat-icon-grid" class="cat-icon-grid"></div>
+                    </div>
                     <div class="grid grid-cols-4 gap-2.5">
                         <div class="col-span-1">
                             <label class="block text-[11px] text-mutedText mb-1">Emoji</label>
-                            <input type="text" id="cat-emoji" maxlength="4" value="✨" class="w-full bg-canvas border border-borderDark rounded-xl px-2 py-2.5 text-center text-base focus:outline-none focus:border-limeAccent">
+                            <input type="text" id="cat-emoji" maxlength="4" value="✨" oninput="clearSvgPick()" class="w-full bg-canvas border border-borderDark rounded-xl px-2 py-2.5 text-center text-base focus:outline-none focus:border-limeAccent">
                         </div>
                         <div class="col-span-3">
                             <label class="block text-[11px] text-mutedText mb-1">Category Name</label>
@@ -997,7 +1003,7 @@
 
     </div>
 
-    <script src="script.js?v=16"></script>
+    <script src="script.js?v=17"></script>
     <script>
     /* Warns if index.html and script.js are from different uploads (e.g. one file forgotten) */
     (function () {
