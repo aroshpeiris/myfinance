@@ -1,28 +1,19 @@
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 /* =====================================================================
  * MULTI-PROFILE DATA ARCHITECTURE & PERSISTENCE
  * ===================================================================== */
 const STORAGE_KEY = 'myfinance_custom_pwa_v2';
 
+const CAT_SVG = {"income-salary":{"n":"Salary","c":"#10B981","b":"<rect x=\"2\" y=\"6\" width=\"20\" height=\"12\" rx=\"2\"/> <circle cx=\"12\" cy=\"12\" r=\"3\"/> <path d=\"M6 10h.01M18 14h.01\"/>"},"income-side-gigs":{"n":"Side Gigs & Freelance","c":"#22C55E","b":"<polygon points=\"13 2 3 14 12 14 11 22 21 10 12 10 13 2\"/>"},"income-family-gifts":{"n":"Family & Gifts","c":"#14B8A6","b":"<polyline points=\"20 12 20 22 4 22 4 12\"/> <rect x=\"2\" y=\"7\" width=\"20\" height=\"5\" rx=\"1\"/> <line x1=\"12\" y1=\"22\" x2=\"12\" y2=\"7\"/> <path d=\"M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z\"/> <path d=\"M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z\"/>"},"income-online-digital":{"n":"Online & Digital Income","c":"#06B6D4","b":"<circle cx=\"12\" cy=\"12\" r=\"10\"/> <line x1=\"2\" y1=\"12\" x2=\"22\" y2=\"12\"/> <path d=\"M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z\"/>"},"income-investments":{"n":"Interest & Investments","c":"#84CC16","b":"<polyline points=\"22 7 13.5 15.5 8.5 10.5 2 17\"/> <polyline points=\"16 7 22 7 22 13\"/> <line x1=\"2\" y1=\"21\" x2=\"22\" y2=\"21\"/>"},"income-rent-assets":{"n":"Rent & Assets","c":"#34D399","b":"<path d=\"M3 10.5L12 3l9 7.5\"/> <path d=\"M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5\"/> <path d=\"M9.5 21v-6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6\"/>"},"income-other":{"n":"Other","c":"#6EE7B7","b":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/> <line x1=\"12\" y1=\"8\" x2=\"12\" y2=\"16\"/> <line x1=\"8\" y1=\"12\" x2=\"16\" y2=\"12\"/>"},"expense-food-dining":{"n":"Food & Dining","c":"#F97316","b":"<path d=\"M3 11h18a9 9 0 0 1-18 0z\"/> <path d=\"M8 7c0-1 .5-1.5 1-2.5\"/> <path d=\"M12 7c0-1 .5-1.5 1-2.5\"/> <path d=\"M16 7c0-1 .5-1.5 1-2.5\"/>"},"expense-petrol-transport":{"n":"Petrol & Transport","c":"#EF4444","b":"<path d=\"M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16\"/> <line x1=\"2\" y1=\"21\" x2=\"17\" y2=\"21\"/> <rect x=\"7\" y=\"6\" width=\"5\" height=\"4\" rx=\"0.5\"/> <path d=\"M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-2.5-2.5\"/>"},"expense-bike-maintenance":{"n":"Bike Maintenance","c":"#F59E0B","b":"<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>"},"expense-wifi-mobile":{"n":"Wifi & Mobile Data","c":"#3B82F6","b":"<path d=\"M5 12.55a11 11 0 0 1 14.08 0\"/> <path d=\"M1.42 9a16 16 0 0 1 21.16 0\"/> <path d=\"M8.53 16.11a6 6 0 0 1 6.95 0\"/> <circle cx=\"12\" cy=\"20\" r=\"1\"/>"},"expense-subscriptions":{"n":"Subscriptions & Software","c":"#8B5CF6","b":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/> <line x1=\"2\" y1=\"20\" x2=\"22\" y2=\"20\"/> <polygon points=\"10 8 15 10.5 10 13 10 8\"/>"},"expense-education-projects":{"n":"Education & Projects","c":"#6366F1","b":"<path d=\"M22 10v6\"/> <path d=\"M2 10l10-5 10 5-10 5z\"/> <path d=\"M6 12v5c3 3 9 3 12 0v-5\"/>"},"expense-apparel-shopping":{"n":"Apparel & Shopping","c":"#EC4899","b":"<path d=\"M6 7h12l1 13H5L6 7z\"/> <path d=\"M9 7V5a3 3 0 0 1 6 0v2\"/>"},"expense-personal-care":{"n":"Personal Care & Health","c":"#F43F5E","b":"<path d=\"M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z\"/> <path d=\"M12 8v5\"/> <path d=\"M9.5 10.5h5\"/>"},"expense-social-family":{"n":"Social & Family","c":"#A855F7","b":"<circle cx=\"9\" cy=\"8\" r=\"3.5\"/> <path d=\"M3 20a6 6 0 0 1 12 0\"/> <circle cx=\"17\" cy=\"9\" r=\"2.5\"/> <path d=\"M16 20a5 5 0 0 1 5-4\"/>"},"expense-bank-fees":{"n":"Bank Fees","c":"#64748B","b":"<polygon points=\"12 3 2 8 22 8 12 3\"/> <line x1=\"5\" y1=\"8\" x2=\"5\" y2=\"18\"/> <line x1=\"10\" y1=\"8\" x2=\"10\" y2=\"18\"/> <line x1=\"14\" y1=\"8\" x2=\"14\" y2=\"18\"/> <line x1=\"19\" y1=\"8\" x2=\"19\" y2=\"18\"/> <line x1=\"2\" y1=\"20\" x2=\"22\" y2=\"20\"/>"},"expense-savings-gold":{"n":"Savings & Gold","c":"#EAB308","b":"<polygon points=\"5 15 10 15 11 20 4 20 5 15\"/> <polygon points=\"14 15 19 15 20 20 13 20 14 15\"/> <polygon points=\"9.5 7 14.5 7 15.5 12 8.5 12 9.5 7\"/>"},"expense-other":{"n":"Other","c":"#94A3B8","b":"<path d=\"M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z\"/> <polyline points=\"3.27 6.96 12 12.01 20.73 6.96\"/> <line x1=\"12\" y1=\"22.08\" x2=\"12\" y2=\"12\"/>"}};
+const CAT_PACK = [{"id":"cat-salary","type":"Income","name":"Salary","icon":"income-salary","isPassive":false},{"id":"cat-side","type":"Income","name":"Side Gigs & Freelance","icon":"income-side-gigs","isPassive":false},{"id":"cat-gift","type":"Income","name":"Family & Gifts","icon":"income-family-gifts","isPassive":false},{"id":"cat-online","type":"Income","name":"Online & Digital Income","icon":"income-online-digital","isPassive":true},{"id":"cat-interest","type":"Income","name":"Interest & Investments","icon":"income-investments","isPassive":true},{"id":"cat-rent","type":"Income","name":"Rent & Assets","icon":"income-rent-assets","isPassive":true},{"id":"cat-other-in","type":"Income","name":"Other","icon":"income-other","isPassive":false},{"id":"cat-food","type":"Expense","name":"Food & Dining","icon":"expense-food-dining","cap":4500},{"id":"cat-petrol","type":"Expense","name":"Petrol & Transport","icon":"expense-petrol-transport","cap":4500},{"id":"cat-bike","type":"Expense","name":"Bike Maintenance","icon":"expense-bike-maintenance","cap":3500},{"id":"cat-wifi","type":"Expense","name":"Wifi & Mobile Data","icon":"expense-wifi-mobile","cap":2500},{"id":"cat-subs","type":"Expense","name":"Subscriptions & Software","icon":"expense-subscriptions","cap":2500},{"id":"cat-edu","type":"Expense","name":"Education & Projects","icon":"expense-education-projects","cap":6500},{"id":"cat-apparel","type":"Expense","name":"Apparel & Shopping","icon":"expense-apparel-shopping","cap":4000},{"id":"cat-care","type":"Expense","name":"Personal Care & Health","icon":"expense-personal-care","cap":2000},{"id":"cat-social","type":"Expense","name":"Social & Family","icon":"expense-social-family","cap":4000},{"id":"cat-bankfee","type":"Expense","name":"Bank Fees","icon":"expense-bank-fees","cap":500,"isBankFee":true},{"id":"cat-gold","type":"Expense","name":"Savings & Gold","icon":"expense-savings-gold","cap":0},{"id":"cat-other","type":"Expense","name":"Other","icon":"expense-other","cap":2000}];
+
 function defaultCategories() {
-    return [
-        // Expense categories
-        { id: 'cat-food', type: 'Expense', emoji: '🍜', name: 'Food', cap: 4000 },
-        { id: 'cat-petrol', type: 'Expense', emoji: '⛽', name: 'Petrol & Transport', cap: 4500 },
-        { id: 'cat-wifi', type: 'Expense', emoji: '📶', name: 'Wifi & Mobile Data', cap: 2300 },
-        { id: 'cat-bike', type: 'Expense', emoji: '🏍️', name: 'Bike Maintenance', cap: 3500 },
-        { id: 'cat-edu', type: 'Expense', emoji: '📙', name: 'Education & Loan', cap: 6500 },
-        { id: 'cat-social', type: 'Expense', emoji: '🎉', name: 'Social Life', cap: 4500 },
-        { id: 'cat-bankfee', type: 'Expense', emoji: '🏦', name: 'Bank Fees', cap: 1000, isBankFee: true },
-        { id: 'cat-other', type: 'Expense', emoji: '📦', name: 'Other', cap: 2500 },
-        // Income categories
-        { id: 'cat-salary', type: 'Income', emoji: '💰', name: 'Salary', isPassive: false },
-        { id: 'cat-side', type: 'Income', emoji: '🚕', name: 'PickMe / Side Gig', isPassive: false },
-        { id: 'cat-interest', type: 'Income', emoji: '📈', name: 'Interest & Dividends', isPassive: true },
-        { id: 'cat-rent', type: 'Income', emoji: '🏠', name: 'Rent & Assets', isPassive: true },
-        { id: 'cat-online', type: 'Income', emoji: '🌐', name: 'Online Passive', isPassive: true },
-        { id: 'cat-gift', type: 'Income', emoji: '🎁', name: 'Family / Gifts', isPassive: false }
-    ];
+    return CAT_PACK.map(p => {
+        const o = { id: p.id, type: p.type, emoji: 'svg:' + p.icon, color: CAT_SVG[p.icon].c, name: p.name };
+        if (p.type === 'Expense') o.cap = p.cap; else o.isPassive = !!p.isPassive;
+        if (p.isBankFee) o.isBankFee = true;
+        return o;
+    });
 }
 
 function createSampleProfile(id = 'prof-default', name = 'My Profile', currency = 'LKR') {
@@ -196,7 +187,7 @@ function getActiveProfile() {
 function ensureBankFeeCategory(profile) {
     let feeCat = profile.categories.find(c => c.type === 'Expense' && (c.isBankFee || c.name.toLowerCase().includes('bank fee')));
     if (!feeCat) {
-        feeCat = { id: 'cat-bankfee', type: 'Expense', emoji: '🏦', name: 'Bank Fees', cap: 1000, isBankFee: true };
+        feeCat = { id: 'cat-bankfee', type: 'Expense', emoji: 'svg:expense-bank-fees', color: '#64748B', name: 'Bank Fees', cap: 500, isBankFee: true };
         profile.categories.push(feeCat);
     }
     return feeCat;
@@ -349,25 +340,50 @@ function leadEmoji(name) {
     const m = /^\s*(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/u.exec(String(name || ''));
     return m ? m[1] : '';
 }
-// the icon you chose; if none was chosen (or only the old default box), use an emoji typed in the name
+const SVG_FALLBACK_EMOJI = { 'income-salary': '💰', 'income-side-gigs': '⚡', 'income-family-gifts': '🎁', 'income-online-digital': '🌐', 'income-investments': '📈', 'income-rent-assets': '🏠', 'income-other': '✨',
+    'expense-food-dining': '🍜', 'expense-petrol-transport': '⛽', 'expense-bike-maintenance': '🏍️', 'expense-wifi-mobile': '📶', 'expense-subscriptions': '💻', 'expense-education-projects': '📙',
+    'expense-apparel-shopping': '🛍️', 'expense-personal-care': '🧴', 'expense-social-family': '👥', 'expense-bank-fees': '🏦', 'expense-savings-gold': '🪙', 'expense-other': '📦' };
+const ICON_RULES = {
+    Expense: [[/bank|fee|charge/, 'expense-bank-fees'], [/bike/, 'expense-bike-maintenance'], [/petrol|pertol|fuel|transport|bus|travel/, 'expense-petrol-transport'], [/wifi|mobile|data|internet|reload/, 'expense-wifi-mobile'],
+        [/subscri|software|domain|hosting|tools/, 'expense-subscriptions'], [/educat|project|study|school|course|loan|diploma|book/, 'expense-education-projects'], [/apparel|shopping|cloth|shoe|fashion|koko/, 'expense-apparel-shopping'],
+        [/personal|health|pharmacy|medical|groom|hair|care/, 'expense-personal-care'], [/social|family|friend|outing|gift/, 'expense-social-family'], [/saving|gold/, 'expense-savings-gold'], [/food|dining|lunch|dinner|meal|kothu|coffee|snack/, 'expense-food-dining'], [/other|misc/, 'expense-other']],
+    Income: [[/salary|wage/, 'income-salary'], [/side|gig|freelance|pickme|uber/, 'income-side-gigs'], [/family|gift/, 'income-family-gifts'], [/online|digital|passive|content/, 'income-online-digital'],
+        [/interest|invest|dividend|unit trust/, 'income-investments'], [/rent|asset/, 'income-rent-assets'], [/other|misc|reimburs/, 'income-other']]
+};
+function iconIdForName(name, type) {
+    const n = String(name || '').toLowerCase();
+    const hit = (ICON_RULES[type === 'Income' ? 'Income' : 'Expense'] || []).find(r => r[0].test(n));
+    return hit ? hit[1] : null;
+}
+// Order: SVG from the pack, uploaded image, an emoji you picked, an emoji typed in the name, then a matching pack icon by name.
 function effIcon(cat) {
     const v = (cat && cat.emoji) || '';
+    if (v.startsWith('svg:') && CAT_SVG[v.slice(4)]) return v;
     if (isImgIcon(v)) return v;
-    const lead = leadEmoji(cat && cat.name);
-    return (lead && (!v || v === '📦')) ? lead : v;
+    const lead = leadEmoji(cat && cat.name), isDefault = (!v || v === '📦');
+    if (v && !isDefault) return v;
+    if (lead) return lead;
+    const id = iconIdForName(cat && cat.name, cat && cat.type);
+    return id ? 'svg:' + id : v;
 }
 function catLabel(cat) {
     const n = String((cat && cat.name) || '');
     const lead = leadEmoji(n), v = (cat && cat.emoji) || '';
     return (lead && (!v || v === '📦')) ? (n.replace(/^\s*\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*\s*/u, '') || n) : n;
 }
+function svgIconHtml(id, color) {
+    const ic = CAT_SVG[id]; if (!ic) return '';
+    const col = /^#[0-9A-Fa-f]{6}$/.test(color || '') ? color : ic.c;
+    return `<span class="cat-svg-wrap" style="color:${col};background:${col}22"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic.b}</svg></span>`;
+}
 function catIcon(cat) {
     const v = effIcon(cat);
+    if (v.startsWith('svg:')) return svgIconHtml(v.slice(4), cat && cat.color);
     if (isImgIcon(v)) return `<img class="cat-img" alt="" src="${v}">`;
     if (!v) return `<span class="cat-initial">${escHtml((catLabel(cat).trim().charAt(0) || '?').toUpperCase())}</span>`;
     return escHtml(v);
 }
-function catIconText(cat) { const v = effIcon(cat); return isImgIcon(v) ? '🖼️' : v; }
+function catIconText(cat) { const v = effIcon(cat); return v.startsWith('svg:') ? (SVG_FALLBACK_EMOJI[v.slice(4)] || '') : (isImgIcon(v) ? '🖼️' : v); }
 
 function escHtml(v) {
     return String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1505,6 +1521,7 @@ function confirmDeleteAccount(accId) {
  * CATEGORY CRUD MODAL
  * ===================================================================== */
 function toggleCategoryModalFields() {
+    if (document.getElementById('cat-icon-grid')) renderCatIconPicker();
     const type = document.getElementById('cat-type').value;
     document.getElementById('cat-cap-wrap').classList.toggle('hidden', type !== 'Expense');
     document.getElementById('cat-passive-wrap').classList.toggle('hidden', type !== 'Income');
@@ -1518,12 +1535,14 @@ function openCategoryModal(editId = null) {
     document.getElementById('cat-type').value = existing ? existing.type : customizeCatTab;
     const ex = existing ? existing.emoji : '✨';
     document.getElementById('cat-image').value = isImgIcon(ex) ? ex : '';
-    document.getElementById('cat-emoji').value = isImgIcon(ex) ? '✨' : ex;
+    document.getElementById('cat-svg').value = String(ex).startsWith('svg:') ? ex : '';
+    document.getElementById('cat-emoji').value = (isImgIcon(ex) || String(ex).startsWith('svg:')) ? '✨' : ex;
     updateCatImagePreview();
     document.getElementById('cat-name').value = existing ? existing.name : '';
     document.getElementById('cat-cap').value = existing ? (existing.cap || 0) : 3000;
     document.getElementById('cat-is-passive').checked = existing ? !!existing.isPassive : false;
     toggleCategoryModalFields();
+    renderCatIconPicker();
     document.getElementById('category-modal').classList.remove('hidden');
 }
 
@@ -1571,7 +1590,8 @@ function saveCategoryForm(e) {
     const payload = {
         id: editId || `cat-${Date.now()}`,
         type,
-        emoji: document.getElementById('cat-image').value || document.getElementById('cat-emoji').value.trim() || '',
+        emoji: document.getElementById('cat-image').value || document.getElementById('cat-svg').value || document.getElementById('cat-emoji').value.trim() || '',
+        color: (!document.getElementById('cat-image').value && document.getElementById('cat-svg').value) ? CAT_SVG[document.getElementById('cat-svg').value.slice(4)].c : undefined,
         name: document.getElementById('cat-name').value.trim(),
         cap: type === 'Expense' ? Math.max(0, Number(document.getElementById('cat-cap').value) || 0) : 0,
         isPassive: type === 'Income' ? document.getElementById('cat-is-passive').checked : false,
@@ -2394,6 +2414,57 @@ function updateExpenseFeePreview() {
     document.addEventListener('contextmenu', ev => { if (ev.target.closest && ev.target.closest('.tx-row')) ev.preventDefault(); });
     document.addEventListener('click', ev => { if (fired) { fired = false; ev.preventDefault(); ev.stopPropagation(); } }, true);
 })();
+
+
+/* =====================================================================
+ * SVG ICON PACK: picker in the category editor + one-tap apply for existing categories
+ * ===================================================================== */
+function renderCatIconPicker() {
+    const grid = document.getElementById('cat-icon-grid');
+    if (!grid) return;
+    const type = document.getElementById('cat-type').value, cur = document.getElementById('cat-svg').value;
+    grid.innerHTML = CAT_PACK.filter(p => p.type === type).map(p => {
+        const sel = cur === 'svg:' + p.icon;
+        return `<button type="button" class="cat-icon-btn${sel ? ' sel' : ''}" title="${escHtml(p.name)}" aria-label="${escHtml(p.name)}" onclick="pickSvgIcon('${p.icon}')">${svgIconHtml(p.icon)}</button>`;
+    }).join('');
+}
+function pickSvgIcon(id) {
+    document.getElementById('cat-svg').value = 'svg:' + id;
+    removeCatImage();
+    const p = CAT_PACK.find(x => x.icon === id);
+    const nm = document.getElementById('cat-name');
+    if (p && !nm.value.trim()) nm.value = p.name;
+    renderCatIconPicker();
+}
+function clearSvgPick() { document.getElementById('cat-svg').value = ''; renderCatIconPicker(); }
+
+function planIconPack(profile) {
+    const update = [], used = new Set();
+    profile.categories.forEach(c => {
+        const id = iconIdForName(c.name, c.type);
+        if (id) { used.add(id); if (c.emoji !== 'svg:' + id) update.push([c, id]); }
+    });
+    const add = CAT_PACK.filter(p => !used.has(p.icon));
+    return { update, add };
+}
+function confirmApplyIconPack() {
+    const plan = planIconPack(getActiveProfile());
+    openModal('Apply the SVG icon pack?',
+        `${plan.update.length} categories get a new icon and colour, and ${plan.add.length} missing categories are added (${plan.add.map(p => p.name).join(', ') || 'none'}). Your transactions, names and spending caps are not changed.`,
+        [{ label: 'Cancel', style: 'bg-canvas border border-borderDark text-zinc-200', onClick: closeModal },
+         { label: 'Apply', style: 'bg-limeAccent text-canvas', onClick: () => {
+            const p = getActiveProfile(), pl = planIconPack(p);
+            pl.update.forEach(([c, id]) => { c.emoji = 'svg:' + id; c.color = CAT_SVG[id].c; });
+            pl.add.forEach(x => {
+                const o = { id: `cat-pack-${x.icon}`, type: x.type, emoji: 'svg:' + x.icon, color: CAT_SVG[x.icon].c, name: x.name };
+                if (x.type === 'Expense') o.cap = x.cap; else o.isPassive = !!x.isPassive;
+                if (x.isBankFee) o.isBankFee = true;
+                if (!p.categories.some(c => c.id === o.id)) p.categories.push(o);
+            });
+            saveRootState(); closeModal(); renderAll();
+            showToast(`Icon pack applied: ${pl.update.length} updated, ${pl.add.length} added.`);
+        } }]);
+}
 
 // Boot App — runs as soon as the page is parsed (does not wait for fonts/images)
 (function bootApp() {
