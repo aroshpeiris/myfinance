@@ -1,4 +1,4 @@
-const APP_VERSION = '17';
+const APP_VERSION = '21';
 /* =====================================================================
  * MULTI-PROFILE DATA ARCHITECTURE & PERSISTENCE
  * ===================================================================== */
@@ -1161,6 +1161,8 @@ function openAddDrawer(initialType = 'Expense') {
     document.getElementById('tx-amount').value = '';
     document.getElementById('tx-fee').value = '0';
     document.getElementById('tx-xfee').value = '0';
+    document.getElementById('scan-row').classList.remove('hidden');
+    document.getElementById('scan-banner').hidden = true;
     document.getElementById('tx-xfee-note').classList.add('hidden');
     document.getElementById('tx-note').value = '';
     hideNoteSuggestions();
@@ -1189,6 +1191,7 @@ function editTx(txId) {
     document.getElementById('tx-category').value = tx.categoryId;
     document.getElementById('tx-amount').value = formatAmountString(String(tx.amount));
     document.getElementById('tx-expense-fee-section').classList.add('hidden');
+    document.getElementById('scan-row').classList.add('hidden');
     document.getElementById('tx-date').value = normalizeDate(tx.date) || tx.date;
     document.getElementById('tx-note').value = tx.note || '';
 }
@@ -2465,6 +2468,204 @@ function confirmApplyIconPack() {
             showToast(`Icon pack applied: ${pl.update.length} updated, ${pl.add.length} added.`);
         } }]);
 }
+
+
+/* =====================================================================
+ * SCAN A RECEIPT / BANK SLIP: Gemini (through your Apps Script) reads the photo and
+ * fills the form. Nothing is saved until you review it and tap Save.
+ * ===================================================================== */
+function setScanBusy(on) { const el = document.getElementById('scan-busy'); if (el) el.hidden = !on; }
+
+function showScanBanner(text, warn) {
+    const el = document.getElementById('scan-banner');
+    el.textContent = text; el.classList.toggle('warn', !!warn); el.hidden = false;
+}
+
+function startScan() {
+    if (!getSyncUrl()) return showToast('Connect your Google Sheet first (Customize). Scanning runs through your Apps Script.');
+    const pick = () => document.getElementById('scan-file').click();
+    if (localStorage.getItem('mf-scan-ok')) return pick();
+    openModal('Scan with Gemini?',
+        'The photo is sent to Google Gemini through your own Apps Script to read the amount and type. Avoid photos that show card numbers or other private details. Nothing is saved until you tap Save.',
+        [{ label: 'Cancel', style: 'bg-canvas border border-borderDark text-zinc-200', onClick: closeModal },
+         { label: 'Continue', style: 'bg-limeAccent text-canvas', onClick: () => { localStorage.setItem('mf-scan-ok', '1'); closeModal(); pick(); } }]);
+}
+
+function imageToJpegB64(file, maxSide = 1600, q = 0.75) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file), im = new Image();
+        im.onload = () => {
+            const k = Math.min(1, maxSide / Math.max(im.width, im.height));
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+            const ctx = cv.getContext('2d');
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+            ctx.drawImage(im, 0, 0, cv.width, cv.height);
+            URL.revokeObjectURL(url);
+            resolve(cv.toDataURL('image/jpeg', q).split(',')[1]);
+        };
+        im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that image.')); };
+        im.src = url;
+    });
+}
+
+function scanFail(msg) { showScanBanner(msg, true); showToast(String(msg).slice(0, 90)); }
+
+async function scanPing(url) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+    try {
+        const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=ping&t=' + Date.now(), { signal: ctl.signal });
+        const txt = await r.text();
+        let j = null; try { j = JSON.parse(txt); } catch (e) {}
+        if (!j) return { ok: false, msg: 'Your Apps Script URL did not return data. In Apps Script: Deploy > Manage deployments, set "Who has access" to Anyone, then paste the /exec URL again in Customize.' };
+        if (!j.scan) return { ok: false, msg: 'Your Apps Script is the old version. Add the new Scan.gs, replace Code.gs, then Deploy > Manage deployments > pencil > New version > Deploy.' };
+        return { ok: true };
+    } catch (e) {
+        return { ok: false, msg: 'Could not reach your Apps Script. Check the internet and the Sheet URL in Customize.' };
+    } finally { clearTimeout(t); }
+}
+
+// Sends the photo. If the browser blocks reading the reply, the result is fetched by polling with the same job id.
+async function postScan(url, payload) {
+    const jobId = 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    payload.jobId = jobId;
+    try {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+        const txt = await res.text();
+        let data = null; try { data = JSON.parse(txt); } catch (e) {}
+        if (data) return data;
+        if (res.ok) throw new Error('Your Apps Script sent an unexpected reply. Redeploy it as a Web app (Who has access: Anyone).');
+    } catch (e) {
+        if (/unexpected reply/.test(String(e.message))) throw e;      // otherwise: reply blocked or network blip, so poll
+    }
+    for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 1500));
+        try {
+            const r = await fetch(`${url}${url.includes('?') ? '&' : '?'}action=scanresult&id=${jobId}&t=${Date.now()}`);
+            const j = await r.json();
+            if (j.ready) return j.ok ? { status: 'success', result: j.result } : { status: 'error', message: j.message };
+        } catch (e) { /* keep polling */ }
+    }
+    throw new Error('No answer from your Apps Script. Make sure the newest version is deployed.');
+}
+
+async function handleScanFile(input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    if (!/^image\//.test(file.type)) return showToast('Please choose a photo or screenshot.');
+    const p = getActiveProfile(), url = getSyncUrl();
+    document.getElementById('scan-banner').hidden = true;
+    setScanBusy(true);
+    try {
+        const pre = await scanPing(url);
+        if (!pre.ok) return scanFail(pre.msg);
+        const image = await imageToJpegB64(file);
+        const data = await postScan(url, { action: 'scan', image, mime: 'image/jpeg', currency: p.currency,
+            categories: p.categories.map(c => ({ id: c.id, name: catLabel(c), type: c.type })),
+            accounts: p.accounts.map(a => ({ id: a.id, name: a.name })) });
+        if (data.status !== 'success') {
+            const m = String(data.message || 'Scan failed.');
+            return scanFail(/Unknown action/i.test(m) ? 'Your Apps Script is the old version. Replace Code.gs, add Scan.gs, then deploy a New version.' :
+                /GEMINI_API_KEY/i.test(m) ? 'Add GEMINI_API_KEY under Apps Script > Project Settings > Script properties.' : m);
+        }
+        applyScanResult(data.result);
+    } catch (e) {
+        scanFail(String((e && e.message) || e));
+    } finally { setScanBusy(false); }
+}
+
+function applyScanResult(r) {
+    if (!r || r.type === 'Unknown' || !r.amount) return showScanBanner('Could not read a clear amount. Try a sharper, closer photo.', true);
+    setDrawerType(r.type);
+    document.getElementById('tx-amount').value = formatAmountString(String(r.amount));
+    if (r.note) document.getElementById('tx-note').value = String(r.note).slice(0, 60);
+    if (r.date) {
+        const cur = document.getElementById('tx-date').value || '';
+        const v = r.date.length > 10 ? r.date : r.date + (cur.slice(10) || 'T12:00');
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) document.getElementById('tx-date').value = v;
+    }
+    const setSel = (id, val) => { const el = document.getElementById(id); if (val && [...el.options].some(o => o.value === val)) el.value = val; };
+    if (r.type !== 'Transfer') setSel('tx-category', r.categoryId);
+    setSel('tx-account', r.fromAccountId);
+    if (r.type === 'Transfer') setSel('tx-to-account', r.toAccountId);
+    if (r.fee > 0) document.getElementById(r.type === 'Transfer' ? 'tx-fee' : 'tx-xfee').value = String(r.fee);
+    if (typeof updateTransferPreview === 'function') updateTransferPreview();
+    updateExpenseFeePreview();
+    const cur = getActiveProfile().currency || 'LKR';
+    showScanBanner(`Scanned: ${r.type}, ${cur} ${formatAmountString(String(r.amount))}${r.fee > 0 ? ' + fee ' + r.fee : ''}${r.note ? ' • ' + r.note : ''}. Please check everything, then Save.` +
+        (r.confidence && r.confidence < 0.6 ? ' (Low confidence, double-check the amount.)' : ''), r.confidence && r.confidence < 0.6);
+    document.getElementById('scan-banner').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+
+/* =====================================================================
+ * TAP PICKERS: account cards + category chips (the old dropdowns stay hidden underneath and keep the value)
+ * Defaults = what you used last time (per profile), so the form opens already set the way you usually log.
+ * ===================================================================== */
+function renderAccountPicker(selId, boxId) {
+    const sel = document.getElementById(selId), box = document.getElementById(boxId);
+    if (!sel || !box) return;
+    const p = getActiveProfile();
+    box.innerHTML = [...sel.options].map(o => {
+        const a = p.accounts.find(x => x.id === o.value); if (!a) return '';
+        return `<button type="button" class="acc-chip${o.value === sel.value ? ' sel' : ''}" data-v="${escHtml(o.value)}"><span class="acc-name">${escHtml(a.name)}</span><span class="acc-bal">${escHtml(formatMoney(getAccountBalance(p, a.id), 0))}</span></button>`;
+    }).join('');
+    box.onclick = ev => {
+        const b = ev.target.closest('.acc-chip'); if (!b) return;
+        sel.value = b.dataset.v; sel.dispatchEvent(new Event('change'));
+        renderAccountPicker(selId, boxId);
+    };
+    const on = box.querySelector('.sel');
+    box.scrollLeft = (on && on.offsetLeft + on.offsetWidth > box.clientWidth) ? Math.max(0, on.offsetLeft - 12) : 0;   // only scroll when the chosen card is off-screen
+}
+function renderCategoryPicker() {
+    const sel = document.getElementById('tx-category'), box = document.getElementById('pick-category');
+    if (!sel || !box) return;
+    const p = getActiveProfile();
+    box.innerHTML = [...sel.options].map(o => {
+        const c = p.categories.find(x => x.id === o.value); if (!c) return '';
+        return `<button type="button" class="cat-chip${o.value === sel.value ? ' sel' : ''}" data-v="${escHtml(o.value)}"><span class="cat-ic">${catIcon(c)}</span><span>${escHtml(catLabel(c))}</span></button>`;
+    }).join('');
+    box.onclick = ev => {
+        const b = ev.target.closest('.cat-chip'); if (!b) return;
+        sel.value = b.dataset.v; sel.dispatchEvent(new Event('change'));
+        renderCategoryPicker();
+    };
+}
+function syncPickers() {
+    renderAccountPicker('tx-account', 'pick-account');
+    renderAccountPicker('tx-to-account', 'pick-to-account');
+    renderCategoryPicker();
+}
+function applyRememberedDefaults(type) {
+    if (editingTxId) return;
+    const p = getActiveProfile(), has = (sel, v) => v && [...sel.options].some(o => o.value === v);
+    const accSel = document.getElementById('tx-account'), la = localStorage.getItem('mf-last-acc-' + p.id);
+    if (has(accSel, la)) accSel.value = la;
+    if (type !== 'Transfer') {
+        const cs = document.getElementById('tx-category'), lc = localStorage.getItem(`mf-last-cat-${p.id}-${type}`);
+        if (has(cs, lc)) cs.value = lc;
+    }
+}
+(function () {
+    const wrap = (name, after) => { const f = window[name]; window[name] = function () { const r = f.apply(this, arguments); after.apply(this, arguments); return r; }; };
+    wrap('setDrawerType', function (type) { applyRememberedDefaults(type); syncPickers(); });
+    wrap('openAddDrawer', function () { syncPickers(); });
+    wrap('editTx', function () { syncPickers(); });
+    wrap('applyScanResult', function () { syncPickers(); });
+    const save = window.handleSaveTransaction;
+    window.handleSaveTransaction = function (e) {
+        const p = getActiveProfile(), n = p.transactions.length;
+        const acc = document.getElementById('tx-account').value, cat = document.getElementById('tx-category').value, type = drawerType;
+        const r = save.apply(this, arguments);
+        if (p.transactions.length > n && !editingTxId) {
+            localStorage.setItem('mf-last-acc-' + p.id, acc);
+            if (type !== 'Transfer' && cat) localStorage.setItem(`mf-last-cat-${p.id}-${type}`, cat);
+        }
+        return r;
+    };
+})();
 
 // Boot App — runs as soon as the page is parsed (does not wait for fonts/images)
 (function bootApp() {
