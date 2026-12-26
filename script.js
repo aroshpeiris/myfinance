@@ -1,4 +1,4 @@
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 /* =====================================================================
  * MULTI-PROFILE DATA ARCHITECTURE & PERSISTENCE
  * ===================================================================== */
@@ -2619,16 +2619,21 @@ function renderAccountPicker(selId, boxId) {
     const on = box.querySelector('.sel');
     box.scrollLeft = (on && on.offsetLeft + on.offsetWidth > box.clientWidth) ? Math.max(0, on.offsetLeft - 12) : 0;   // only scroll when the chosen card is off-screen
 }
+let catExpanded = false;   // shortcut: only the 6 most-used categories show first; "More" opens the rest
 function renderCategoryPicker() {
     const sel = document.getElementById('tx-category'), box = document.getElementById('pick-category');
     if (!sel || !box) return;
-    const p = getActiveProfile();
-    box.innerHTML = [...sel.options].map(o => {
-        const c = p.categories.find(x => x.id === o.value); if (!c) return '';
-        return `<button type="button" class="cat-chip${o.value === sel.value ? ' sel' : ''}" data-v="${escHtml(o.value)}"><span class="cat-ic">${catIcon(c)}</span><span>${escHtml(catLabel(c))}</span></button>`;
-    }).join('');
+    const p = getActiveProfile(), use = {};
+    p.transactions.forEach(t => { if (t.type === drawerType) use[t.categoryId] = (use[t.categoryId] || 0) + 1; });
+    const all = [...sel.options].map(o => p.categories.find(x => x.id === o.value)).filter(Boolean)
+        .map((c, i) => ({ c, i })).sort((a, b) => (use[b.c.id] || 0) - (use[a.c.id] || 0) || a.i - b.i).map(x => x.c);
+    const LIMIT = 6, shown = (catExpanded || all.length <= LIMIT + 1) ? all : all.filter((c, i) => i < LIMIT || c.id === sel.value);
+    const chip = c => `<button type="button" class="cat-chip${c.id === sel.value ? ' sel' : ''}" data-v="${escHtml(c.id)}"><span class="cat-ic">${catIcon(c)}</span><span>${escHtml(catLabel(c))}</span></button>`;
+    const hidden = all.length - shown.length;
+    box.innerHTML = shown.map(chip).join('') + (all.length > LIMIT + 1 ? `<button type="button" class="cat-chip more" data-more="1">${catExpanded ? 'Less \u25B4' : 'More ' + hidden + ' \u25BE'}</button>` : '');
     box.onclick = ev => {
         const b = ev.target.closest('.cat-chip'); if (!b) return;
+        if (b.dataset.more) { catExpanded = !catExpanded; return renderCategoryPicker(); }
         sel.value = b.dataset.v; sel.dispatchEvent(new Event('change'));
         renderCategoryPicker();
     };
@@ -2650,8 +2655,8 @@ function applyRememberedDefaults(type) {
 }
 (function () {
     const wrap = (name, after) => { const f = window[name]; window[name] = function () { const r = f.apply(this, arguments); after.apply(this, arguments); return r; }; };
-    wrap('setDrawerType', function (type) { applyRememberedDefaults(type); syncPickers(); });
-    wrap('openAddDrawer', function () { syncPickers(); });
+    wrap('setDrawerType', function (type) { catExpanded = false; applyRememberedDefaults(type); syncPickers(); });
+    wrap('openAddDrawer', function () { catExpanded = false; syncPickers(); });
     wrap('editTx', function () { syncPickers(); });
     wrap('applyScanResult', function () { syncPickers(); });
     const save = window.handleSaveTransaction;
