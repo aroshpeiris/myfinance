@@ -1,4 +1,4 @@
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 /* =====================================================================
  * MULTI-PROFILE DATA ARCHITECTURE & PERSISTENCE
  * ===================================================================== */
@@ -87,6 +87,14 @@ function loadRootState() {
                     parsed.activeProfileId = parsed.profiles[0].id;
                 }
                 removeDemoData(parsed);
+                if (!parsed.incOtherAdded) {   // one-time: add an Income "Other" category (runs once, so deleting it sticks)
+                    parsed.incOtherAdded = true; parsed.updatedAt = Date.now();
+                    parsed.profiles.forEach(p => {
+                        if (!p.categories.some(c => c.type === 'Income' && /^other$/i.test(c.name.trim())) && !p.categories.some(c => c.id === 'cat-other-in'))
+                            p.categories.push({ id: 'cat-other-in', type: 'Income', emoji: 'svg:income-other', color: CAT_SVG['income-other'].c, name: 'Other', isPassive: false });
+                    });
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+                }
                 if (normalizeAllDates(parsed)) {
                     parsed.updatedAt = Date.now();
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
